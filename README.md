@@ -1,38 +1,103 @@
 <p align="center">
-  <img src="docs/logo.png" width="320"
-       alt="clicker logo: an old-fashioned television showing colour bars, with a simple three-button remote in front of it">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg">
+    <img src="docs/media/logo.svg" width="300"
+         alt="clicker logo: an old wooden television with rabbit-ear antennas showing colour bars, and a small remote sending a signal to it">
+  </picture>
 </p>
 
-**clicker turns a Raspberry Pi into a simple TV for someone living with
-dementia.**
+<h3 align="center">A simple TV for someone living with dementia</h3>
 
-There are no menus, apps or sign-ins. There are just numbered channels, and a
-remote with Channel Up and Channel Down. Each channel plays your choice of
-shows, and **remembers where it was**. Flip away and back, and the show picks
-up right where it left off.
+<p align="center">
+  Numbered channels that remember where they left off, a remote with big buttons,<br>
+  and nothing else to learn. It runs on a Raspberry Pi behind the TV.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2563EB" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/Raspberry%20Pi-5-C51A4A" alt="Runs on a Raspberry Pi 5">
+  <img src="https://img.shields.io/badge/Python-3.9%2B-34D399" alt="Python 3.9 or newer">
+  <img src="https://img.shields.io/badge/dependencies-none-FBBF24" alt="No Python dependencies">
+</p>
+
+<p align="center">
+  <a href="#what-its-like-to-use">What it's like</a> ·
+  <a href="#what-you-need">What you need</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#organising-your-shows">Organising shows</a> ·
+  <a href="docs/guide.md">Full guide</a>
+</p>
+
+<br>
+
+<p align="center">
+  <a href="docs/media/clicker-in-action.mp4?raw=true">
+    <img src="docs/media/clicker-in-action.webp" width="640"
+         alt="A TV on a sideboard between family photos. Each press of the remote shows a flash of static, then the next channel, with its number and name in the corner: Shrinking, The Pitt, Hudson and Rex, Camp Snoopy, All Creatures Great and Small, ALF, M*A*S*H, the Muppets and more">
+  </a>
+  <br>
+  <sub><a href="docs/media/clicker-in-action.mp4?raw=true">Watch it with sound</a>, and hear the "tsschk!" between channels</sub>
+</p>
 
 ## What it's like to use
 
-- **Press Channel Up or Down.** There's a short burst of static, and the next
-  channel is on. Something good is always playing.
-- **Nothing new to learn.** The TV's own power, volume and mute buttons work as
-  they always have.
-- **It looks after itself.** It pauses when the TV is switched off and carries
-  on when it's switched back on. Every show plays at the same comfortable
-  volume. If something goes wrong, it restarts on its own, and never shows an
-  error message.
-- **Nothing on screen says what it's for.** It only ever shows a channel
-  number and name.
+<table>
+  <tr>
+    <td width="40%">
+      <img src="docs/media/remote.jpg"
+           alt="A slim black remote with only six buttons: a red power button, channel up and down, volume up and down, and mute">
+    </td>
+    <td>
+      <b>Press Channel Up or Down.</b> There's a short burst of static, and the
+      next channel is on. Something good is always playing.
+      <br><br>
+      <b>Every channel remembers where it was.</b> Flip away and back, and the
+      show picks up right where it left off.
+      <br><br>
+      <b>Nothing new to learn.</b> The TV's own power, volume and mute work as
+      they always have, on one simple remote.
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <b>It looks after itself.</b> It pauses when the TV is switched off and
+      carries on when it's switched back on. Every show plays at the same
+      comfortable volume. If something goes wrong, it restarts on its own,
+      and it never shows an error message.
+      <br><br>
+      <b>Nothing on screen says what it's for.</b> There are no menus, apps or
+      sign-ins. It only ever shows a channel number and name.
+    </td>
+    <td width="40%">
+      <img src="docs/media/by-the-tv.jpg"
+           alt="The remote lying on a woven runner in front of an LG TV, with the Raspberry Pi in its clear case tucked underneath">
+    </td>
+  </tr>
+</table>
 
 ## What you need
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/pi-and-receiver.jpg"
+           alt="A Raspberry Pi 5 in a clear case with a fan, and a small IR receiver connected to its pins with three jumper wires">
+    </td>
+    <td width="50%">
+      <img src="docs/media/parts.jpg"
+           alt="A bundle of jumper wires and a bag of small three-pin IR receivers">
+    </td>
+  </tr>
+</table>
 
 - A **Raspberry Pi 5** (2 GB is plenty), with its official power supply and a
   cooler.
 - A **microSD card** for the system, and a **USB stick** for the shows (or put
   them on the card).
 - A TV with an **HDMI** input.
-- An **IR receiver** (a 3-pin part costing a few dollars) wired to the Pi, and
-  a **programmable remote**.
+- An **IR receiver** (a 3-pin part costing a few dollars) and three **jumper
+  wires** to connect it to the Pi.
+- A **programmable remote**, like the six-button one above.
 - Your shows, as video files.
 
 The [full guide](docs/guide.md#hardware) has the exact parts and wiring.
@@ -53,7 +118,7 @@ The [full guide](docs/guide.md#hardware) has the exact parts and wiring.
    channels whenever it's turned on.
 4. **Add your shows.** Put them on a USB stick (see
    [Organising your shows](#organising-your-shows)) and plug it in. Then
-   choose it in the settings menu.
+   choose it in the [settings menu](#the-settings-menu).
 5. **Set up the remote.** See [The remote](docs/guide.md#the-remote).
 
 ## Organising your shows
