@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="135 25 330 410" width="100%" height="100%">
+  <defs>
+    
+    <linearGradient id="wood-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5C4535" />
+      <stop offset="50%" stop-color="#4A3628" />
+      <stop offset="100%" stop-color="#35261C" />
+    </linearGradient>
+
+    
+    <linearGradient id="case-body" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2D3139" />
+      <stop offset="100%" stop-color="#1A1C22" />
+    </linearGradient>
+
+    
+    <linearGradient id="bezel-inner" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3E434D" />
+      <stop offset="100%" stop-color="#252930" />
+    </linearGradient>
+
+    
+    <linearGradient id="screen-glare" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    
+    <linearGradient id="remote-body" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EAECEF" />
+      <stop offset="100%" stop-color="#C5CAD0" />
+    </linearGradient>
+
+    
+    <linearGradient id="btn-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3A414D" />
+      <stop offset="100%" stop-color="#1B1E24" />
+    </linearGradient>
+
+    
+    <linearGradient id="antenna-metal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7B8390" />
+      <stop offset="50%" stop-color="#555C66" />
+      <stop offset="100%" stop-color="#2F343C" />
+    </linearGradient>
+
+    
+    <filter id="shadow-tv" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#0B0D11" flood-opacity="0.18" />
+    </filter>
+    <filter id="shadow-clicker" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="2" dy="5" stdDeviation="5" flood-color="#0B0D11" flood-opacity="0.22" />
+    </filter>
+  </defs>
+
+  <style>
+    .wordmark {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-weight: 800;
+      fill: #F0F3F6;
+      text-anchor: middle;
+      letter-spacing: -1.8px;
+    }
+    .url-text {
+      font-family: 'JetBrains Mono', 'Fira Code', Menlo, Monaco, Consolas, 'Inter', sans-serif;
+      font-weight: 600;
+      font-size: 14.5px;
+      fill: #9198A1;
+      text-anchor: middle;
+      letter-spacing: 0.6px;
+    }
+  </style>
+
+  
+  <rect width="100%" height="100%" fill="none" />
+
+  <g transform="translate(0, 10)">
+    
+    <g transform="translate(57, 0)">
+    <g id="antennae">
+      
+      <line x1="225" y1="130" x2="155" y2="52" stroke="url(#antenna-metal)" stroke-width="7" stroke-linecap="round" />
+      <circle cx="155" cy="52" r="8" fill="#323740" stroke="#141A24" stroke-width="2.5" />
+
+      
+      <line x1="255" y1="130" x2="325" y2="52" stroke="url(#antenna-metal)" stroke-width="7" stroke-linecap="round" />
+      <circle cx="325" cy="52" r="8" fill="#323740" stroke="#141A24" stroke-width="2.5" />
+
+      
+      <path d="M 215 132 C 215 110, 265 110, 265 132 Z" fill="#20242B" stroke="#141A24" stroke-width="3" />
+    </g>
+
+    
+    <g id="television" filter="url(#shadow-tv)">
+      
+      <path d="M 154 282 L 145 298 L 165 298 Z" fill="#141A24" stroke="#141A24" stroke-width="2" stroke-linejoin="round" />
+      <path d="M 326 282 L 335 298 L 315 298 Z" fill="#141A24" stroke="#141A24" stroke-width="2" stroke-linejoin="round" />
+
+      
+      <rect x="126" y="125" width="228" height="162" rx="20" fill="url(#wood-rim)" stroke="#141A24" stroke-width="4.5" />
+      
+      
+      <rect x="131" y="130" width="218" height="152" rx="16" fill="url(#case-body)" stroke="#141A24" stroke-width="2.5" />
+
+      
+      <rect x="142" y="139" width="146" height="134" rx="13" fill="url(#bezel-inner)" stroke="#141A24" stroke-width="3.5" />
+
+      
+      <g clip-path="url(#screen-clip)">
+        <clipPath id="screen-clip">
+          <rect x="149" y="146" width="132" height="120" rx="9" />
+        </clipPath>
+
+        
+        <rect x="149" y="146" width="19" height="92" fill="#FBBF24" /> 
+        <rect x="168" y="146" width="19" height="92" fill="#22D3EE" /> 
+        <rect x="187" y="146" width="19" height="92" fill="#34D399" /> 
+        <rect x="206" y="146" width="19" height="92" fill="#EC4899" /> 
+        <rect x="225" y="146" width="19" height="92" fill="#EF4444" /> 
+        <rect x="244" y="146" width="19" height="92" fill="#2563EB" /> 
+        <rect x="263" y="146" width="18" height="92" fill="#1E1B4B" /> 
+
+        
+        <rect x="149" y="238" width="22" height="28" fill="#06B6D4" /> 
+        <rect x="171" y="238" width="22" height="28" fill="#FFFFFF" /> 
+        <rect x="193" y="238" width="22" height="28" fill="#4B0082" /> 
+        <rect x="215" y="238" width="16" height="28" fill="#111827" /> 
+        <rect x="231" y="238" width="16" height="28" fill="#1F2937" /> 
+        <rect x="247" y="238" width="16" height="28" fill="#2D3748" /> 
+        <rect x="263" y="238" width="18" height="28" fill="#111827" /> 
+
+        
+        <path d="M 149 146 Q 215 178, 281 146 L 281 200 Q 215 170, 149 200 Z" fill="url(#screen-glare)" />
+      </g>
+      
+      
+      <rect x="149" y="146" width="132" height="120" rx="9" fill="none" stroke="#141A24" stroke-width="2.5" />
+
+      
+      <g id="controls">
+        
+        <circle cx="314" cy="164" r="11" fill="#2F343E" stroke="#141A24" stroke-width="2.5" />
+        <circle cx="314" cy="164" r="7" fill="#4B5361" />
+        <line x1="314" y1="164" x2="314" y2="156" stroke="#D1D5DB" stroke-width="2" stroke-linecap="round" />
+        <line x1="306" y1="164" x2="308" y2="164" stroke="#141A24" stroke-width="1.5" />
+        <line x1="320" y1="164" x2="322" y2="164" stroke="#141A24" stroke-width="1.5" />
+
+        
+        <circle cx="314" cy="194" r="11" fill="#2F343E" stroke="#141A24" stroke-width="2.5" />
+        <circle cx="314" cy="194" r="7" fill="#4B5361" />
+        <line x1="314" y1="194" x2="320" y2="190" stroke="#D1D5DB" stroke-width="2" stroke-linecap="round" />
+        <line x1="306" y1="194" x2="308" y2="194" stroke="#141A24" stroke-width="1.5" />
+        <line x1="320" y1="194" x2="322" y2="194" stroke="#141A24" stroke-width="1.5" />
+
+        
+        <circle cx="305" cy="216" r="2.5" fill="#EF4444" stroke="#141A24" stroke-width="1.2" />
+        <circle cx="314" cy="216" r="2.5" fill="#3B82F6" stroke="#141A24" stroke-width="1.2" />
+        <circle cx="323" cy="216" r="2.5" fill="#FBBF24" stroke="#141A24" stroke-width="1.2" />
+
+        
+        <line x1="302" y1="230" x2="326" y2="230" stroke="#141A24" stroke-width="2" stroke-linecap="round" />
+        <line x1="302" y1="236" x2="326" y2="236" stroke="#141A24" stroke-width="2" stroke-linecap="round" />
+        <line x1="302" y1="242" x2="326" y2="242" stroke="#141A24" stroke-width="2" stroke-linecap="round" />
+        <line x1="302" y1="248" x2="326" y2="248" stroke="#141A24" stroke-width="2" stroke-linecap="round" />
+        <line x1="302" y1="254" x2="326" y2="254" stroke="#141A24" stroke-width="2" stroke-linecap="round" />
+        <line x1="302" y1="260" x2="326" y2="260" stroke="#141A24" stroke-width="2" stroke-linecap="round" />
+        <line x1="302" y1="266" x2="326" y2="266" stroke="#141A24" stroke-width="2" stroke-linecap="round" />
+      </g>
+    </g>
+
+    
+    <g id="remote-clicker" filter="url(#shadow-clicker)">
+      
+      <path d="M 278 226 A 25 25 0 0 1 289 245" stroke="#EF4444" stroke-width="4" stroke-linecap="round" fill="none" />
+      <path d="M 286 217 A 35 35 0 0 1 301 243" stroke="#EF4444" stroke-width="4.5" stroke-linecap="round" fill="none" />
+
+      
+      <g transform="translate(286, 246) rotate(-35)">
+        
+        <rect x="0" y="0" width="36" height="74" rx="8" fill="url(#remote-body)" stroke="#141A24" stroke-width="3.5" />
+        
+        <rect x="3" y="3" width="30" height="68" rx="5" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.5" />
+
+        
+        <path d="M 13 0 Q 18 -5, 23 0 Z" fill="#323740" stroke="#141A24" stroke-width="2.5" />
+
+        
+        
+        <g transform="translate(6, 10)">
+          <rect x="0" y="0" width="24" height="14" rx="4" fill="url(#btn-grad)" stroke="#141A24" stroke-width="2" />
+          <circle cx="12" cy="7" r="2.5" fill="#EF4444" />
+        </g>
+        
+        <g transform="translate(6, 29)">
+          <rect x="0" y="0" width="24" height="14" rx="4" fill="url(#btn-grad)" stroke="#141A24" stroke-width="2" />
+          <circle cx="12" cy="7" r="2.5" fill="#D1D5DB" />
+        </g>
+        
+        <g transform="translate(6, 48)">
+          <rect x="0" y="0" width="24" height="14" rx="4" fill="url(#btn-grad)" stroke="#141A24" stroke-width="2" />
+          <circle cx="12" cy="7" r="2.5" fill="#D1D5DB" />
+        </g>
+      </g>
+    </g>
+
+    
+    </g>
+
+    <g id="typography">
+      
+      <text x="300" y="385" class="wordmark" font-size="78">clicker</text>
+      
+      
+      <text x="300" y="415" class="url-text">github.com/farotherside/clicker</text>
+    </g>
+  </g>
+</svg>
