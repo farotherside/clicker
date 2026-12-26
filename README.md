@@ -167,6 +167,7 @@ The **[full guide](docs/guide.md)** covers everything else:
 - every setting;
 - the setup script;
 - following the TV's power;
+- a news channel that keeps itself up to date;
 - troubleshooting;
 - how it works inside.
 

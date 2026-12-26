@@ -115,6 +115,10 @@ class Config:
     on_power_off: List[str] = field(default_factory=list)
     on_power_on: List[str] = field(default_factory=list)
 
+    # The news channel's folder and sources, for python3 -m clicker.news
+    # (see clicker/news.py). The player itself doesn't read it.
+    news: Dict[str, object] = field(default_factory=dict)
+
     @property
     def channels_path(self) -> Path:
         return Path(self.channels_dir).expanduser()
@@ -212,6 +216,8 @@ def load_config(path: Optional[str]) -> Config:
     if not (isinstance(cfg.extra_channels_dirs, list)
             and all(isinstance(d, str) for d in cfg.extra_channels_dirs)):
         raise ValueError("%s: extra_channels_dirs must be a list of folders" % path)
+    if not isinstance(cfg.news, dict) or not isinstance(cfg.news.get("sources", []), list):
+        raise ValueError("%s: news must be an object with a list of sources" % path)
     if not (0 <= cfg.volume_min <= cfg.volume_default <= cfg.volume_max <= 100):
         raise ValueError("%s: need 0 <= volume_min <= volume_default <= volume_max <= 100" % path)
     bad = set(cfg.ir_codes) - IR_ACTIONS

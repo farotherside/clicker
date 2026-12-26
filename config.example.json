@@ -14,5 +14,13 @@
     "channel_up": ["0x1d10"],
     "channel_down": ["0x1d11"],
     "tv_power": ["0x40"]
+  },
+  "news": {
+    "channel_dir": "/srv/clicker/news/Channel 1 - News",
+    "sources": [
+      {"name": "CTV National News", "type": "youtube",
+       "url": "https://www.youtube.com/playlist?list=PLLzHOgGvydCmI3CNmzqtLofFKCufwOAHz",
+       "match": "CTV National News for", "exclude": "at 5:30", "min_minutes": 15}
+    ]
   }
 }
