@@ -65,7 +65,8 @@ say "Installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q --no-install-recommends \
-  mpv ffmpeg python3 v4l-utils ir-keytable fonts-dejavu-core unattended-upgrades
+  mpv ffmpeg python3 v4l-utils ir-keytable fonts-dejavu-core unattended-upgrades \
+  curl unzip
 
 # --- service user and folders ----------------------------------------------------
 say "Creating the $APP_USER user and folders"
@@ -80,7 +81,7 @@ done
 if [ -n "$ADMIN_USER" ] && [ "$ADMIN_USER" != root ]; then
   usermod -aG "$APP_USER" "$ADMIN_USER"
 fi
-install -d -o "$APP_USER" -g "$APP_USER" -m 2775 "$DATA_DIR" "$DATA_DIR/channels"
+install -d -o "$APP_USER" -g "$APP_USER" -m 2775 "$DATA_DIR" "$DATA_DIR/channels" "$DATA_DIR/news"
 install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$DATA_DIR/state"
 
 # --- application code ------------------------------------------------------------
@@ -158,6 +159,86 @@ EOF
 systemctl daemon-reload
 systemctl disable getty@tty1.service >/dev/null 2>&1 || true
 systemctl enable clicker.service
+
+# --- news channel -------------------------------------------------------------------
+# yt-dlp, and Deno (which yt-dlp needs for YouTube), from their official GitHub
+# releases, checked against the checksums published with them. The news job
+# runs hourly but does nothing until the config has a "news" section.
+say "News channel tools: yt-dlp and Deno"
+fetch_checked() {  # URL_DIR FILE SUMS_FILE -> downloads FILE into $tmp, checked
+  curl -fsSL -o "$tmp/$2" "$1/$2"
+  curl -fsSL -o "$tmp/$3" "$1/$3"
+  (cd "$tmp" && grep " $2\$" "$3" | sha256sum -c --quiet -) || die "checksum mismatch for $2"
+}
+tmp="$(mktemp -d)"
+if [ ! -x /usr/local/bin/yt-dlp ]; then
+  fetch_checked https://github.com/yt-dlp/yt-dlp/releases/latest/download \
+    yt-dlp_linux_aarch64 SHA2-256SUMS
+  install -m 0755 "$tmp/yt-dlp_linux_aarch64" /usr/local/bin/yt-dlp
+fi
+if [ ! -x /usr/local/bin/deno ]; then
+  fetch_checked https://github.com/denoland/deno/releases/latest/download \
+    deno-aarch64-unknown-linux-gnu.zip deno-aarch64-unknown-linux-gnu.zip.sha256sum
+  unzip -q -o "$tmp/deno-aarch64-unknown-linux-gnu.zip" -d "$tmp"
+  install -m 0755 "$tmp/deno" /usr/local/bin/deno
+fi
+rm -rf "$tmp"
+
+cat > /etc/systemd/system/clicker-news.service <<EOF
+[Unit]
+Description=clicker news channel: fetch the latest newscasts
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=$APP_USER
+Group=$APP_USER
+WorkingDirectory=$APP_DIR
+Environment=PYTHONPATH=$APP_DIR PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m clicker.news --config $CONF_DIR/config.json --yt-dlp /usr/local/bin/yt-dlp
+# Stay out of the player's way.
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h
+EOF
+cat > /etc/systemd/system/clicker-news.timer <<'EOF'
+[Unit]
+Description=Fetch the latest newscasts every hour
+
+[Timer]
+OnCalendar=*-*-* *:20
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+# Sites change, and an old yt-dlp stops working with them: update it weekly.
+cat > /etc/systemd/system/clicker-ytdlp-update.service <<'EOF'
+[Unit]
+Description=Update yt-dlp
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/yt-dlp --update
+EOF
+cat > /etc/systemd/system/clicker-ytdlp-update.timer <<'EOF'
+[Unit]
+Description=Update yt-dlp weekly
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --now clicker-news.timer clicker-ytdlp-update.timer
 
 # --- boot settings ----------------------------------------------------------------
 say "Boot settings in $BOOT"
@@ -248,6 +329,8 @@ fi
 cat <<EOF
 
 Channels go in $DATA_DIR/channels/1, 2, 3 ... (state is kept in $DATA_DIR/state).
+News:    add a "news" section to the config (see docs/guide.md); logs with
+         journalctl -u clicker-news
 Logs:    journalctl -u clicker -f
 Config:  $CONF_DIR/config.json  (then: sudo systemctl restart clicker)
 Remote:  find button codes with

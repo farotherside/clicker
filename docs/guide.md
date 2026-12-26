@@ -15,6 +15,7 @@ inside. For a quick introduction, see the [README](../README.md).
 - [The remote](#the-remote)
 - [Following the TV's power](#following-the-tvs-power)
 - [Sound](#sound)
+- [The news channel](#the-news-channel)
 - [Configuration reference](#configuration-reference)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
@@ -266,7 +267,11 @@ sudo tools/setup-pi.sh [--resolution 1920x1080@60] [--hdmi HDMI-A-1]
 
 The setup script:
 - **Installs packages:** `mpv`, `ffmpeg`, `python3`, `v4l-utils` (for
-  `cec-ctl`), `ir-keytable`, `fonts-dejavu-core` and `unattended-upgrades`.
+  `cec-ctl`), `ir-keytable`, `fonts-dejavu-core`, `unattended-upgrades`,
+  `curl` and `unzip`.
+- **Installs `yt-dlp` and Deno** (which `yt-dlp` needs for YouTube) to
+  `/usr/local/bin`, from their official releases, checking their published
+  checksums.
 - **Creates a `clicker` system user** and installs the player to
   `/opt/clicker`.
 - **Writes `/etc/clicker/config.json` once.** It's never overwritten after
@@ -275,6 +280,9 @@ The setup script:
   (`tty1`) at boot, with no login, in place of the login prompt. It restarts
   the player 3 s after any crash, forever. Before starting, it announces the
   box to the TV over HDMI-CEC (as "clicker") and turns on every IR protocol.
+- **Installs the news job:** `clicker-news.timer` runs it hourly, and
+  `clicker-ytdlp-update.timer` updates `yt-dlp` weekly. The job does nothing
+  until the config has a `news` section.
 - **Changes boot settings:**
   - forces the HDMI mode;
   - hides the boot text, cursor and rainbow splash;
@@ -299,10 +307,12 @@ The setup script:
 |---|---|
 | `/srv/clicker/channels/` | Default channels folder (writable by your login user) |
 | `/srv/clicker/state/` | Saved places, last channel, menu settings |
+| `/srv/clicker/news/` | The news channel's newscasts |
 | `/run/media/system/<LABEL>/` | USB drives, read-only |
 | `/etc/clicker/config.json` | Settings; written once, never overwritten |
 | `/opt/clicker/` | The installed player |
 | `journalctl -u clicker -f` | Live log |
+| `journalctl -u clicker-news` | The news job's log |
 | `sudo systemctl restart clicker` | Restart after changing the config |
 
 ### Adding channels
@@ -405,6 +415,100 @@ levelling off from the menu.
 The static between channels skips volume levelling. It's made a little below
 the programmes' level instead, so it's noticeable without being a jolt.
 
+## The news channel
+
+The box can keep one channel stocked with the latest newscasts. Every hour, a
+job on the Pi asks each news source for its newest full newscast. When a
+source has a new one, the job downloads it with
+[yt-dlp](https://github.com/yt-dlp/yt-dlp), then swaps it in for that
+source's old one.
+- **The channel is never empty.** An old newscast is deleted only once its
+  replacement has fully arrived.
+- **Coming back to the channel starts the new newscast**, not the middle of
+  yesterday's. Newscasts play oldest first, so a local 6 o'clock show comes
+  before the national news of the same evening.
+- **Stale news goes.** A source can have a `max_age_hours`, so last week's
+  local news isn't shown as if it were today's. The last newscast in the
+  channel is always kept, though.
+- **It looks after itself.** `yt-dlp` updates itself weekly, since sites
+  change. After repeated failed runs, it can send you a notification.
+
+Download newscasts only for your own viewing, and check the broadcaster's
+terms first.
+
+### Set it up
+
+1. **Add a `news` section** to `/etc/clicker/config.json`. Use a channel
+   number that isn't used elsewhere, or the newscasts are played together
+   with that channel:
+
+   ```json
+   "news": {
+     "channel_dir": "/srv/clicker/news/Channel 1 - News",
+     "sources": [
+       {"name": "Local News at Six", "type": "9c9media",
+        "destination": "ctvnews_web", "media": 12345,
+        "match": "SIX", "min_minutes": 15, "max_age_hours": 30},
+       {"name": "CTV National News", "type": "youtube",
+        "url": "https://www.youtube.com/playlist?list=PLLzHOgGvydCmI3CNmzqtLofFKCufwOAHz",
+        "match": "CTV National News for", "exclude": "at 5:30",
+        "min_minutes": 15}
+     ]
+   }
+   ```
+
+2. **Run it once now**, instead of waiting for the hour, and watch the log:
+
+   ```bash
+   sudo systemctl start clicker-news
+   journalctl -u clicker-news -f
+   ```
+
+3. **Add the news folder to the channels.** Press `c` on a keyboard, and add
+   `/srv/clicker/news` under **Channels folders**.
+
+### Sources
+
+Each source keeps one newscast in the channel. They're tried in order, and
+the order is also the play order for newscasts from the same day.
+
+| Setting | | |
+|---|---|---|
+| `name` | | Used in the file name |
+| `type` | | `youtube` or `9c9media` (below) |
+| `match` | any | Regular expression the title (or clip name) must contain |
+| `exclude` | none | Regular expression it mustn't contain |
+| `min_minutes` | `10` | Shorter videos are clips, not newscasts |
+| `max_age_hours` | none | Skip, and later drop, newscasts older than this |
+| `look_at` | `15` / `200` | How many of the newest videos to look through |
+| `format` | 720p H.264 | yt-dlp format choice |
+
+Types:
+- **`youtube`**: a playlist or channel page, newest first, in `url`.
+  Broadcasters often keep a "full episodes" playlist.
+- **`9c9media`**: Bell Media's video catalogue, behind ctvnews.ca and its
+  local stations. Full newscasts there have internal names like
+  `XYZ12242026_SIXFULLSHOW`, but they vary, so match loosely and let
+  `min_minutes` weed out clips. To find a station's `media` number:
+  1. open one of the station's videos on ctvnews.ca;
+  2. find `"axisId"` in the page's source: that's the video's number;
+  3. look it up in the catalogue, and use `Media.Id` from the answer:
+
+     ```bash
+     curl -s 'https://capi.9c9media.com/destinations/ctvnews_web/platforms/desktop/contents/AXISID?$include=[Media]'
+     ```
+
+  Some stations post a full newscast only on some nights. Pair one with a
+  source that posts every night, so the channel always has something recent.
+
+### Notifications
+
+To hear about it when the news stops arriving, set `notify_url` in the `news`
+section to an address that takes a plain-text POST, such as an
+[ntfy](https://ntfy.sh) topic. One message is sent after `notify_after`
+failed runs in a row (default 6, so about six hours), and no more until a
+run succeeds again.
+
 ## Configuration reference
 
 Settings are read from the JSON file given with `--config`. On the Pi, that's
@@ -443,6 +547,7 @@ unknown name is an error, so typos don't go unnoticed.
 | `cec_poll_seconds` | `3.0` | How often to ask the TV whether it's on |
 | `cec_switch_input` | `true` | Ask the TV to show the Pi's input when it comes on |
 | `on_power_off`, `on_power_on` | `[]` | Commands run when the `power` key turns the player off or on |
+| `news` | `{}` | The news channel's folder and sources (see [The news channel](#the-news-channel)). Read only by the news job |
 
 ## Troubleshooting
 
@@ -540,17 +645,9 @@ are skipped if mpv isn't installed. They pass on macOS and on the Pi.
    Done, and in use.
 3. **Remote access**, so the box can be looked after without a visit:
    Tailscale + SSH, and Syncthing or rsync for content.
-4. **News channel.** A nightly job (around 9 pm, retried in the morning) would
-   download the latest local 6 o'clock newscast with `yt-dlp` into a staging
-   folder, then move it into the channel folder.
-   - Old newscasts are deleted only after a new one arrives, so the channel
-     is never empty, and that channel starts over at the new one.
-   - `yt-dlp` updates itself weekly, and a notification (email or ntfy) goes
-     out after repeated failures.
-   - Sources: local broadcasters that post their newscasts online. Each must
-     be checked to work with `yt-dlp` first.
-   - Over-the-air (an antenna and an HDHomeRun tuner) is an alternative where
-     reception is good.
+4. ~~**News channel.**~~ Done: see [The news channel](#the-news-channel).
+   Over-the-air (an antenna and an HDHomeRun tuner) would be an alternative
+   where reception is good.
 5. **Content prep (idea).** An offline ffmpeg script that makes prepared
    copies the box decodes easily: one codec and resolution, two-pass
    `loudnorm`, and durations recorded. Originals would never be modified.
