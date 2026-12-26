@@ -35,8 +35,6 @@
     <img src="docs/media/clicker-in-action.webp" width="640"
          alt="A TV on a sideboard between family photos. Each press of the remote shows a flash of static, then the next channel, with its number and name in the corner: Shrinking, The Pitt, Hudson and Rex, Camp Snoopy, All Creatures Great and Small, ALF, M*A*S*H, the Muppets and more">
   </a>
-  <br>
-  <sub><a href="docs/media/clicker-in-action.mp4?raw=true">Watch it with sound</a>, and hear the "tsschk!" between channels</sub>
 </p>
 
 ## What it's like to use
