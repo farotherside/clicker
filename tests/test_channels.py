@@ -38,6 +38,27 @@ class ChannelTests(unittest.TestCase):
         c = ChannelSet(self.root).scan()[0]
         self.assertEqual(c.files(), ["b2.mkv", "b10.mp4"])
 
+    def test_live_channel_from_channel_json(self):
+        touch(self.root / "1" / "old.mp4")
+        (self.root / "1" / "channel.json").write_text(json.dumps({"stream": " https://x.test/a.m3u8 "}))
+        touch(self.root / "2" / "b.mp4")
+        one, two = ChannelSet(self.root).scan()
+        self.assertEqual((one.stream, one.playable), ("https://x.test/a.m3u8", True))
+        self.assertEqual((two.stream, two.playable), (None, True))
+
+    def test_live_stream_from_any_folder_of_a_combined_channel(self):
+        a, b = self.root / "a", self.root / "b"
+        (a / "Channel 1 - News").mkdir(parents=True)
+        (b / "1").mkdir(parents=True)
+        (b / "1" / "channel.json").write_text(json.dumps({"stream": "https://x.test/b.m3u8"}))
+        (ch,) = ChannelSet([a, b]).scan()
+        self.assertEqual((ch.name, ch.stream, ch.playable), ("News", "https://x.test/b.m3u8", True))
+
+    def test_empty_folder_is_not_playable(self):
+        (self.root / "3").mkdir()
+        (ch,) = ChannelSet(self.root).scan()
+        self.assertFalse(ch.playable)
+
     def test_channel_name(self):
         (self.root / "4").mkdir()
         (self.root / "4" / "channel.json").write_text('{"name": "Westerns"}')

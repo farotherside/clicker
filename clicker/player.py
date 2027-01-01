@@ -21,6 +21,11 @@ log = logging.getLogger(__name__)
 
 KEY_MESSAGE = "clicker-key"
 STANDBY_RETRY_SECONDS = 30.0
+# A live channel whose stream drops tries again after this long, doubling
+# each time it fails in a row, up to STANDBY_RETRY_SECONDS.
+LIVE_RETRY_SECONDS = 5.0
+# What a live channel's Position.file says: there's no file, and no position.
+LIVE = "(live)"
 # An endless black picture. Stopping playback instead would leave the last
 # frame frozen on screen.
 BLANK = "av://lavfi:color=c=black:s=640x360:r=1"
@@ -68,6 +73,9 @@ def build_mpv_args(cfg: Config, input_conf_path: str, volume: int) -> List[str]:
         "--hr-seek=no",
         # Open the next playlist entry (the channel, behind the static) early.
         "--prefetch-playlist=yes",
+        # Live channels given as a web page (not a stream address) go through
+        # yt-dlp: no more than 720p, which is plenty on a TV and kind to Wi-Fi.
+        "--ytdl-format=best[height<=720]/bv*[height<=720]+ba/best",
         "--volume=%d" % volume,
         "--volume-max=100",
         # With terminal input, mpv's output goes to the console, where nobody
@@ -87,7 +95,8 @@ class Player:
                  clock: Callable[[], float] = time.monotonic, tv=None,
                  settings_path: Optional[Path] = None,
                  default_channels_dir: Optional[str] = None,
-                 static_path: Optional[str] = None):
+                 static_path: Optional[str] = None,
+                 test_pattern_path: Optional[str] = None):
         self.cfg = cfg
         self.channels = channels
         self.mpv = mpv
@@ -102,6 +111,8 @@ class Player:
         # pressed while the new channel opens behind it. None: no static, and
         # presses are gathered for settle_seconds before switching instead.
         self.static_path = static_path
+        # Colour bars and a tone, shown while a channel can't play. None: black.
+        self.test_pattern_path = test_pattern_path
 
         self.current: Optional[Channel] = None
         self.position = Position(None)   # where the current channel is
@@ -211,6 +222,10 @@ class Player:
         if self.entry_id is None or ev.get("playlist_entry_id") != self.entry_id:
             return
         reason = ev.get("reason")
+        if self.current is not None and self.current.stream is not None:
+            if reason in ("eof", "error"):
+                self._live_dropped(ev)
+            return
         if reason == "eof":
             self._advance()
         elif reason == "error":
@@ -318,6 +333,9 @@ class Player:
         self._cmd("osd-overlay", MENU_OVERLAY_ID, "none", "")
         if self.power and not self.tv_paused:
             self._cmd("set_property", "pause", False)
+            if self._is_live() and self.loaded:
+                # Paused behind the menu: catch up to what's on now.
+                self._play(Position(LIVE))
         if self.standby:
             self._show_standby()
         elif self.current is not None:
@@ -409,6 +427,9 @@ class Player:
         cur = self.current
         same = next((c for c in chans if cur is not None and c.number == cur.number), None)
         if same is not None and not self.standby:
+            if same.stream is not None and same.stream == cur.stream:
+                self.current = same       # same live stream
+                return
             files = same.files()
             if self.position.file in files:
                 self.current = same       # same episode, now from the new set
@@ -436,7 +457,7 @@ class Player:
         if self.standby and chans:
             current = self.current
             target = next((c for c in chans if current and c.number == current.number), chans[0])
-            if target.files():
+            if target.playable:
                 self._tune(target)
         return len(chans)
 
@@ -474,7 +495,7 @@ class Player:
 
     def _restart_current_if(self, channel: Channel) -> None:
         cur = self.current
-        if cur is None or cur.number != channel.number or self.standby:
+        if cur is None or cur.number != channel.number or self.standby or cur.stream:
             return
         files = cur.files()
         if files:
@@ -511,6 +532,12 @@ class Player:
         log.info("TV is off: pausing")
         self.pending_channel = None
         self._save_position(force=True)
+        if self._is_live():
+            # Nobody's watching: stop downloading the stream. It starts
+            # again, live, when the TV comes back.
+            self.entry_id = None
+            self.loaded = False
+            self._blank()
         self._cmd("set_property", "pause", True)
         self.tv_paused = True
 
@@ -520,6 +547,8 @@ class Player:
         self._cmd("set_property", "pause", False)
         if switch_input and self.tv is not None and self.cfg.cec_switch_input:
             self.tv.switch_input()
+        if self._is_live():
+            self._play(Position(LIVE))
         if self.standby:
             self._show_standby()
         elif self.current is not None:
@@ -562,10 +591,19 @@ class Player:
 
     def _tune(self, channel: Channel, static: bool = False) -> None:
         """Switch to a channel and resume it where it left off."""
+        # Trying the same channel again from standby, e.g. a dropped stream.
+        retrying = (self.standby and self.current is not None
+                    and self.current.number == channel.number)
         if self.current is not None and self.current.number != channel.number:
             self._save_position(force=True)
         self.current = channel
         self.global_dirty = True
+        if channel.stream is not None:
+            if not retrying:
+                self.errors_in_a_row = 0
+            self._play(Position(LIVE), static=static)
+            self._show(channel.label)
+            return
         files = channel.files()
         pos = channel.load_position(files)
         if pos.file is None:
@@ -584,16 +622,21 @@ class Player:
         self.loaded = False
         self.resume_target = pos.seconds if pos.seconds > 0 else None
         self.restarted = False
-        path = str(self.current.full_path(pos.file))
-        log.info("Channel %d: %s @ %.1fs", self.current.number, pos.file, pos.seconds)
+        if self.current.stream is not None:
+            # Live: no position to resume; mpv starts near the live edge.
+            path, start = self.current.stream, "none"
+            log.info("Channel %d: live %s", self.current.number, path)
+        else:
+            path, start = str(self.current.full_path(pos.file)), "%.2f" % pos.seconds
+            log.info("Channel %d: %s @ %.1fs", self.current.number, pos.file, pos.seconds)
         if static and self.static_path is not None:
             # Static first, then the channel queued behind it. Start times go
             # with each file, and the static skips volume levelling: it's
             # made at the right level, and too short to measure.
             self._cmd("loadfile", self.static_path, "replace", -1, "start=0,af=")
-            reply = self._cmd("loadfile", path, "append", -1, "start=%.2f" % pos.seconds)
+            reply = self._cmd("loadfile", path, "append", -1, "start=" + start)
         else:
-            self._cmd("set_property", "start", "%.2f" % pos.seconds)
+            self._cmd("set_property", "start", start)
             reply = self._cmd("loadfile", path, "replace")
         if isinstance(reply, dict) and isinstance(reply.get("playlist_entry_id"), int):
             self.entry_id = reply["playlist_entry_id"]
@@ -606,6 +649,20 @@ class Player:
                      now, target)
             self.position.seconds = target
             self._cmd("seek", "%.2f" % target, "absolute+exact")
+
+    def _live_dropped(self, ev: dict) -> None:
+        """The live stream stopped or wouldn't open: stand by, and try again
+        soon, then less often while it keeps failing."""
+        self.errors_in_a_row += 1
+        log.warning("Channel %d: live stream stopped (%s, %s); trying again",
+                    self.current.number, ev.get("reason"), ev.get("file_error"))
+        self._enter_standby(self.current)
+        delay = min(STANDBY_RETRY_SECONDS, LIVE_RETRY_SECONDS * 2 ** (self.errors_in_a_row - 1))
+        self.next_standby_retry = self.clock() + delay
+
+    def _is_live(self) -> bool:
+        return (self.current is not None and self.current.stream is not None
+                and not self.standby)
 
     def _advance(self) -> None:
         files = self.current.files()
@@ -625,7 +682,7 @@ class Player:
         self.position = Position(None)
         self.entry_id = None
         self.loaded = False
-        self._blank()
+        self._show_test_pattern()
         self._show_standby()
         self.next_standby_retry = self.clock() + STANDBY_RETRY_SECONDS
 
@@ -660,14 +717,20 @@ class Player:
                 self._show_standby()
             if now >= self.next_standby_retry:
                 self.next_standby_retry = now + STANDBY_RETRY_SECONDS
-                if self.current is not None and self.current.files():
-                    self._tune(self.current)
+                if self.current is not None:
+                    # Look again: the folder may be back (the USB stick
+                    # plugged in again), or have new files.
+                    number = self.current.number
+                    fresh = next((c for c in self.channels.scan() if c.number == number), None)
+                    if fresh is not None and fresh.playable:
+                        self._tune(fresh)
 
     def _save_position(self, force: bool = False) -> None:
         self.last_save = self.clock()
         # Until the file has loaded, nothing has played, so the saved state is
         # still right; saving now would only bake in the resume rewind.
-        if self.current is None or self.position.file is None or not self.loaded:
+        if (self.current is None or self.position.file is None or not self.loaded
+                or self.current.stream is not None):
             return
         exact = self.mpv.get("time-pos") if force else None
         if isinstance(exact, (int, float)):
@@ -692,6 +755,14 @@ class Player:
         secs = self.cfg.overlay_seconds if seconds is None else seconds
         self._cmd("show-text", text, int(secs * 1000))
         self.overlay_until = self.clock() + secs if self.standby else 0.0
+
+    def _show_test_pattern(self) -> None:
+        """Colour bars and the tone, looping, in place of whatever was playing.
+        Like the static, it skips volume levelling: it's made at its level."""
+        if self.test_pattern_path is None:
+            self._blank()
+            return
+        self._cmd("loadfile", self.test_pattern_path, "replace", -1, "start=0,af=,loop-file=inf")
 
     def _blank(self) -> None:
         self._cmd("set_property", "start", "0")

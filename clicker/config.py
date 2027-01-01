@@ -77,6 +77,11 @@ class Config:
     resume_rewind_seconds: float = 3.0
     overlay_seconds: float = 3.0
     standby_text: str = "Please stand by"
+    # While a channel can't play (nothing there, every file broken, a stream
+    # that's down): colour bars and a steady tone, about half as loud as
+    # programmes, instead of a black screen. Made with ffmpeg at startup.
+    test_pattern: bool = True
+    test_pattern_tone: bool = True
 
     volume_default: int = 60
     volume_min: int = 5
