@@ -61,7 +61,9 @@
       <b>It looks after itself.</b> It pauses when the TV is switched off and
       carries on when it's switched back on. Every show plays at the same
       comfortable volume. If something goes wrong, it restarts on its own,
-      and it never shows an error message.
+      and it never shows an error message. A channel with nothing to play,
+      say while the USB stick is out, shows colour bars and a soft tone,
+      like an old TV station off the air, until it's back.
       <br><br>
       <b>Nothing on screen says what it's for.</b> There are no menus, apps or
       sign-ins. It only ever shows a channel number and name.
@@ -168,6 +170,8 @@ The **[full guide](docs/guide.md)** covers everything else:
 - the setup script;
 - following the TV's power;
 - a news channel that keeps itself up to date;
+- live channels, from a broadcaster's free stream;
+- the test pattern, for channels that can't play;
 - troubleshooting;
 - how it works inside.
 

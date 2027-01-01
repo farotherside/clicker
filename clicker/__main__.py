@@ -15,6 +15,7 @@ from .mpv import Mpv, MpvError
 from .player import KEY_MESSAGE, Player, build_input_conf, build_mpv_args
 from .remote import IrRemote
 from .static import make_static
+from .testpattern import make_test_pattern
 from .tv import TvMonitor
 
 
@@ -77,6 +78,12 @@ def main(argv=None) -> int:
         if make_static(candidate, cfg.ffmpeg_path, cfg.static_sound):
             static_path = candidate
 
+    test_pattern_path = None
+    if cfg.test_pattern:
+        candidate = os.path.join(workdir, "testpattern.mkv")
+        if make_test_pattern(candidate, cfg.ffmpeg_path, cfg.test_pattern_tone):
+            test_pattern_path = candidate
+
     events: Queue = Queue()
     mpv = Mpv(cfg.mpv_path, [], os.path.join(workdir, "mpv.sock"), events,
               terminal_input=cfg.terminal_input)
@@ -97,7 +104,8 @@ def main(argv=None) -> int:
             log.warning("ir_codes are set, but IR receivers are only read on Linux")
 
     player = Player(cfg, channels, mpv, events, tv=tv, settings_path=settings,
-                    default_channels_dir=default_channels_dir, static_path=static_path)
+                    default_channels_dir=default_channels_dir, static_path=static_path,
+                    test_pattern_path=test_pattern_path)
     mpv.args = build_mpv_args(cfg, input_conf, player.volume)
 
     def request_quit(*_):

@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -294,6 +295,136 @@ class TvPowerTests(PlayerTests):
         self.p.start()
         self.press("tv_power")
         self.assertEqual((self.pauses(), self.tv.pokes), ([], 0))
+
+
+STREAM = "https://example.test/live/index.m3u8"
+
+
+class LiveChannelTests(unittest.TestCase):
+    """A channel whose channel.json gives a stream plays it live."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "Channel 1 - Local News").mkdir()
+        (self.root / "Channel 1 - Local News" / "channel.json").write_text(
+            json.dumps({"stream": STREAM}))
+        (self.root / "2").mkdir()
+        (self.root / "2" / "b1.mp4").write_bytes(b"")
+        self.cfg = Config(channels_dir=str(self.root))
+        self.mpv = FakeMpv()
+        self.clock = Clock()
+        self.tv = FakeTv(cec_works=True)
+        self.cfg.tv_power = "auto"
+        self.p = Player(self.cfg, ChannelSet(self.root), self.mpv, Queue(),
+                        clock=self.clock, tv=self.tv)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def loads(self):
+        """(what, start) for every loadfile of a file or stream, in order."""
+        out, start = [], None
+        for c in self.mpv.commands:
+            if c[:2] == ("set_property", "start"):
+                start = c[2]
+            elif c[0] == "loadfile" and not c[1].startswith("av://"):
+                out.append((c[1] if c[1] == STREAM else Path(c[1]).name, start))
+        return out
+
+    def started(self):
+        entry = self.mpv.next_entry
+        self.mpv.next_entry += 1
+        self.p.handle_event({"event": "start-file", "playlist_entry_id": entry})
+        self.p.handle_event({"event": "file-loaded"})
+        return entry
+
+    def press(self, action):
+        self.p.handle_event({"event": "client-message", "args": ["clicker-key", action]})
+        self.clock.t += self.cfg.settle_seconds + 0.01
+        self.p.tick()
+
+    def test_plays_the_stream_live_and_saves_no_position(self):
+        self.p.start()
+        self.started()
+        self.p.handle_event({"event": "property-change", "id": 1, "data": 300.0})
+        self.mpv.time_pos = 300.0
+        self.assertEqual(self.loads(), [(STREAM, "none")])
+        self.assertIn("1  Local News", self.mpv.texts())
+        self.press("channel_up")
+        self.started()
+        self.press("channel_down")
+        # Back to the stream, live again, not from 300 s in.
+        self.assertEqual(self.loads(), [(STREAM, "none"), ("b1.mp4", "0.00"), (STREAM, "none")])
+        self.assertFalse((self.root / "Channel 1 - Local News" / ".state.json").exists())
+        self.assertTrue((self.root / "2" / ".state.json").exists())
+
+    def test_a_dropped_stream_stands_by_and_retries_sooner_then_later(self):
+        self.p.start()
+        e = self.started()
+        self.p.handle_event({"event": "end-file", "reason": "eof", "playlist_entry_id": e})
+        self.assertIn("1  Local News\nPlease stand by", self.mpv.texts())
+        self.clock.t += 4.9
+        self.p.tick()
+        self.assertEqual(len(self.loads()), 1)
+        self.clock.t += 0.2
+        self.p.tick()
+        self.assertEqual(len(self.loads()), 2)
+        # It fails to open again: wait twice as long this time.
+        e = self.mpv.next_entry
+        self.mpv.next_entry += 1
+        self.p.handle_event({"event": "start-file", "playlist_entry_id": e})
+        self.p.handle_event({"event": "end-file", "reason": "error", "playlist_entry_id": e})
+        self.clock.t += 9.9
+        self.p.tick()
+        self.assertEqual(len(self.loads()), 2)
+        self.clock.t += 0.2
+        self.p.tick()
+        self.assertEqual(len(self.loads()), 3)
+        # Once it plays, a later drop retries quickly again.
+        e = self.started()
+        self.p.handle_event({"event": "end-file", "reason": "eof", "playlist_entry_id": e})
+        self.clock.t += 5.1
+        self.p.tick()
+        self.assertEqual(len(self.loads()), 4)
+
+    def test_switching_away_is_not_a_dropped_stream(self):
+        self.p.start()
+        e = self.started()
+        self.press("channel_up")
+        self.p.handle_event({"event": "end-file", "reason": "stop", "playlist_entry_id": e})
+        self.assertNotIn("Please stand by", "\n".join(self.mpv.texts()))
+
+    def test_tv_off_stops_the_stream_and_on_goes_back_to_live(self):
+        self.p.start()
+        e = self.started()
+        self.p.handle_event({"event": "clicker-tv", "state": "standby"})
+        last = self.mpv.commands[-2:]
+        self.assertEqual(last[0][:2], ("loadfile", "av://lavfi:color=c=black:s=640x360:r=1"))
+        self.assertEqual(last[1], ("set_property", "pause", True))
+        # The stream ending because we stopped it doesn't count as a drop.
+        self.p.handle_event({"event": "end-file", "reason": "stop", "playlist_entry_id": e})
+        self.p.handle_event({"event": "clicker-tv", "state": "on"})
+        self.assertIn(("set_property", "pause", False), self.mpv.commands)
+        self.assertEqual(self.loads(), [(STREAM, "none"), (STREAM, "none")])
+        self.assertFalse(self.p.standby)
+
+    def test_closing_the_menu_catches_up_to_live(self):
+        self.p.start()
+        self.started()
+        self.press("menu")
+        self.press("menu")
+        self.assertEqual(self.loads(), [(STREAM, "none"), (STREAM, "none")])
+
+    def test_static_then_the_stream_live(self):
+        self.p.static_path = "/tmp/static.mkv"
+        self.p.start()
+        self.started()
+        self.press("channel_up")
+        self.started()
+        self.press("channel_down")
+        self.assertEqual(self.mpv.commands[-3][:2], ("loadfile", "/tmp/static.mkv"))
+        self.assertEqual(self.mpv.commands[-2], ("loadfile", STREAM, "append", -1, "start=none"))
 
 
 if __name__ == "__main__":

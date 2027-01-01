@@ -25,6 +25,8 @@ VIDEO_EXTENSIONS = {
 }
 
 STATE_FILENAME = ".state.json"
+# In the state folder: the channels each channels folder had when last seen.
+KNOWN_CHANNELS_FILENAME = "known-channels.json"
 CHANNEL_INFO_FILENAME = "channel.json"
 # How deep to look for episodes inside a channel (show/season/file is 3).
 MAX_DEPTH = 4
@@ -144,20 +146,37 @@ class Channel:
     every folder with this number, played together as one channel."""
 
     def __init__(self, number: int, path: Path, state_path: Path,
-                 folder_name: Optional[str] = None, more_paths: Sequence[Path] = ()):
+                 folder_name: Optional[str] = None, more_paths: Sequence[Path] = (),
+                 missing: bool = False):
         self.number = number
         self.path = path
+        # A channel whose channels folder has gone (a USB stick that's been
+        # pulled out): kept so it stays on Up/Down, but nothing can play.
+        self.missing = missing
         self.paths = [path] + list(more_paths)
         self.state_path = state_path
         # Where each file found by files() lives.
         self._where: Dict[str, Path] = {}
-        info = read_json(path / CHANNEL_INFO_FILENAME) or {}
+        info = {} if missing else read_json(path / CHANNEL_INFO_FILENAME) or {}
         name = info.get("name")
         # channel.json's name wins over the one in the folder name.
         self.name = name.strip() if isinstance(name, str) and name.strip() else folder_name
+        # A live channel: channel.json gives a stream address, which plays
+        # instead of any files.
+        self.stream: Optional[str] = None
+        for p in [] if missing else self.paths:
+            s = (info if p == path else read_json(p / CHANNEL_INFO_FILENAME) or {}).get("stream")
+            if isinstance(s, str) and s.strip():
+                self.stream = s.strip()
+                break
 
     def __repr__(self):
         return "Channel(%d, %r)" % (self.number, str(self.path))
+
+    @property
+    def playable(self) -> bool:
+        """Something to watch: a live stream, or at least one file."""
+        return self.stream is not None or bool(self.files())
 
     @property
     def label(self) -> str:
@@ -171,6 +190,9 @@ class Channel:
         file (the first folder's copy)."""
         found: List[str] = []
         where: Dict[str, Path] = {}
+        if self.missing:
+            self._where = where
+            return found
 
         def walk(path: Path, prefix: str, depth: int) -> None:
             try:
@@ -337,6 +359,7 @@ class ChannelSet:
         self.state_dir = state_dir
         self.folder_state_dir = state_dir / folder_key(self.root) if state_dir is not None else None
         self._unreadable: Set[Path] = set()
+        self._known: Optional[Dict[str, dict]] = None
 
     def _state_path(self, number: int, path: Path) -> Path:
         if self.folder_state_dir is not None:
@@ -380,15 +403,60 @@ class ChannelSet:
             out.setdefault(number, (path, name))
         return out
 
+    @property
+    def known_channels_path(self) -> Optional[Path]:
+        return self.state_dir / KNOWN_CHANNELS_FILENAME if self.state_dir is not None else None
+
+    def _remember(self, root: Path, found: Dict[int, Tuple[Path, Optional[str]]]
+                  ) -> Dict[int, Optional[str]]:
+        """Keep track of the channels each channels folder has, so that while
+        it's gone (the USB stick is out, or its folder is empty) its channels
+        stay on Up/Down and show the test pattern. Returns number -> name for
+        a folder that's gone, or {} for one that's here."""
+        path = self.known_channels_path
+        if path is None:
+            return {}
+        if self._known is None:
+            self._known = read_json(path) or {}
+        key = folder_key(root)
+        if not found:
+            saved = self._known.get(key)
+            chans = saved.get("channels") if isinstance(saved, dict) else None
+            if not isinstance(chans, dict):
+                return {}
+            out = {}
+            for num, name in chans.items():
+                if str(num).isdigit():
+                    out[int(num)] = name if isinstance(name, str) else None
+            return out
+        entry = {"folder": str(root),
+                 "channels": {str(n): name for n, (_p, name) in sorted(found.items())}}
+        if self._known.get(key) != entry:
+            self._known[key] = entry
+            try:
+                write_json_atomic(path, self._known)
+            except OSError as e:
+                log.error("Could not save %s: %s", path, e)
+        return {}
+
     def scan(self) -> List[Channel]:
         # The same number in several channels folders is one channel that
         # plays them all, e.g. a show continued on a second USB drive.
         merged: Dict[int, List[Tuple[Path, Optional[str]]]] = {}
+        gone: Dict[int, Tuple[Path, Optional[str]]] = {}
         for root in self.roots:
-            for number, entry in self._channel_dirs(root).items():
+            found = self._channel_dirs(root)
+            for number, entry in found.items():
                 merged.setdefault(number, []).append(entry)
+            for number, name in self._remember(root, found).items():
+                gone.setdefault(number, (root / ("Channel %d" % number), name))
         out = []
-        for number in sorted(merged):
+        for number in sorted(set(merged) | set(gone)):
+            if number not in merged:
+                path, name = gone[number]
+                out.append(Channel(number, path, self._state_path(number, path), name,
+                                   missing=True))
+                continue
             entries = merged[number]
             path = entries[0][0]
             name = next((n for _p, n in entries if n), None)

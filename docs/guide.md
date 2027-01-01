@@ -129,6 +129,37 @@ the SD card. Add folders from the [Settings menu](#settings-menu) or with
   it's back. Only if *none* of the folders is there does the player fall back
   to the config file's `channels_dir`.
 
+### Live channels
+
+A channel can play a live stream instead of files, such as a broadcaster's
+free 24-hour news channel. Give the stream's address as `stream` in the
+channel folder's `channel.json`:
+
+```
+Channel 1 - Local News/
+  channel.json                        # {"stream": "https://example.com/live/index.m3u8"}
+```
+
+- **It's always live.** Tuning to it, turning the TV back on, or closing the
+  settings menu joins the stream where it is now. A live channel has no saved
+  place.
+- **The address can be the stream itself** (an `.m3u8` address, which opens
+  in well under a second), **or a web page with a player on it** that
+  [yt-dlp](https://github.com/yt-dlp/yt-dlp) understands. A page takes a few
+  seconds longer, since yt-dlp has to find the stream each time, and it's
+  limited to 720p. `yt-dlp -g 'PAGE'` prints the stream address behind a
+  page. The [setup script](#set-up-the-raspberry-pi) installs yt-dlp.
+- **Nothing is downloaded while the TV is off.** The stream stops, and starts
+  again when the TV comes back on.
+- **If the stream drops**, the channel shows the
+  [test pattern](#when-something-cant-play) and tries again after 5 s,
+  then waits longer each time it fails, up to 30 s.
+- **Files in a live channel's folder are ignored.** So are files under the
+  same channel number in other channels folders.
+
+Check that the broadcaster offers the stream free to watch, as with a page
+on its own site that needs no sign-in.
+
 ### Where each channel was (state)
 
 - **A channel freezes when you leave it**, and resumes from where it was when
@@ -145,6 +176,7 @@ the SD card. Add folders from the [Settings menu](#settings-menu) or with
   state_dir/
     settings.json                     # choices made in the settings menu
     .clicker.json                     # last channel, volume
+    known-channels.json               # the channels each folder had
     run-media-system-MEDIA/           # one folder per main channels folder
       channel-2.json                  # {"file": "...", "position": 1234.5}
       channel-8.json
@@ -158,9 +190,29 @@ the SD card. Add folders from the [Settings menu](#settings-menu) or with
 
 ### When something can't play
 
-An empty channel, or one where every file fails, shows a calm "Please stand
-by" card instead of a black screen, and is retried every 30 s. A single file
-that won't play is skipped.
+A channel that can't play shows a test pattern: colour bars with a steady
+1 kHz tone, as a TV station shows when it's off the air, and "Please stand
+by" in the corner. That covers:
+- an empty channel;
+- a channel whose every file fails, as when the USB stick is pulled out
+  mid-episode;
+- the channels of a USB stick that isn't plugged in;
+- a live stream that's down;
+- no channels at all.
+
+It's retried every 30 s, and plays again by itself once there's something to
+watch. A single file that won't play is skipped.
+
+With `state_dir` set, clicker remembers which channels each channels folder
+had. While a folder is missing or empty (the stick is out), its channels stay
+on Up/Down and show the test pattern, and each picks up where it left off
+once the stick is back. Deleting one channel's folder, with the rest still
+there, takes that channel off Up/Down. To drop a whole stick's channels for
+good, pick its folder under Channels folders in the settings menu and
+choose "Stop playing from this folder".
+
+The tone is about half as loud as programmes. Turn it off with
+`test_pattern_tone`, or go back to a black screen with `test_pattern`.
 
 ## Settings menu
 
@@ -413,7 +465,9 @@ change is at the right level. On the Pi the player's own volume is fixed at
 levelling off from the menu.
 
 The static between channels skips volume levelling. It's made a little below
-the programmes' level instead, so it's noticeable without being a jolt.
+the programmes' level instead, so it's noticeable without being a jolt. The
+test pattern's tone skips it too: it's made at -30 LUFS, 10 dB below
+programmes, which sounds about half as loud.
 
 ## The news channel
 
@@ -530,12 +584,14 @@ unknown name is an error, so typos don't go unnoticed.
 | `audio_filter` | `"loudnorm=I=-20:TP=-2:LRA=7,aresample=48000"` | mpv audio filter used for levelling |
 | `channel_static` | `true` | Static between channels. Off: presses are gathered for `settle_seconds` instead |
 | `static_sound` | `true` | The "tsschk!" with the static |
-| `ffmpeg_path` | `"ffmpeg"` | Used to make the static clip at startup |
+| `ffmpeg_path` | `"ffmpeg"` | Used to make the static and test pattern clips at startup |
 | `settle_seconds` | `0.6` | Without static: how long to gather presses before switching |
 | `save_interval_seconds` | `10.0` | How often places are saved while playing |
 | `resume_rewind_seconds` | `3.0` | How far to back up when returning to a channel |
 | `overlay_seconds` | `3.0` | How long the channel number stays on screen |
 | `standby_text` | `"Please stand by"` | Shown when a channel has nothing playable |
+| `test_pattern` | `true` | Colour bars while a channel can't play. Off: a black screen |
+| `test_pattern_tone` | `true` | The steady tone with the colour bars |
 | `volume_default`, `volume_min`, `volume_max`, `volume_step` | `60`, `5`, `90`, `5` | Player volume (0–100). The Pi fixes all three at 100 |
 | `osd_font_size`, `osd_color` | `90`, `"#4CFF4C"` | Channel number overlay and menu |
 | `keys` | see [Keys](#keys) | Keyboard bindings, as mpv key names: `{"channel_up": ["UP", "PGUP"], …}`. Actions: `channel_up`, `channel_down`, `volume_up`, `volume_down`, `power`, `menu`, `select`, `back`, `quit`. Only the actions given are replaced |
@@ -561,7 +617,8 @@ All of these run on the Pi, over SSH.
 | Remote does nothing | `sudo ir-keytable -s rc0 -t`, then press a button (`sudo ir-keytable` lists the receivers; look for `gpio_ir_recv`). No output: check the wiring, and point the remote at the receiver. Codes shown: check they're in `ir_codes` |
 | Doesn't pause when the TV is off | `cec-ctl -d /dev/cec0 --to 0 --give-device-power-status` should print `pwr-state`. If not, turn on CEC in the TV's menus |
 | USB stick not found | `findmnt /run/media/system/*`. It should be mounted read-only |
-| A channel is skipped | Its folder name needs a number (`3` or `Channel 3 - Name`), and it needs video files |
+| A channel is skipped | Its folder name needs a number (`3` or `Channel 3 - Name`) |
+| Colour bars and a tone | That channel has nothing it can play. Is the USB stick in (`findmnt /run/media/system/*`)? Does the folder have video files? For a live channel, the journal says why the stream stopped. See [When something can't play](#when-something-cant-play) |
 | Keyboard does nothing | Keys only reach the player on the console. Make sure nothing else is running on `tty1` |
 | Start fresh | `sudo systemctl restart clicker` |
 
@@ -577,11 +634,12 @@ are skipped if mpv isn't installed. They pass on macOS and on the Pi.
 | File | What it does |
 |---|---|
 | `clicker/__main__.py` | Startup: loads the config and menu settings, wires everything together |
-| `clicker/channels.py` | Finds channels and their files, play order, loads and saves places atomically |
+| `clicker/channels.py` | Finds channels and their files, play order, loads and saves places atomically, remembers the channels of a missing USB stick |
 | `clicker/player.py` | Channel switching, resume, end-of-file advance, standby, volume, power, menu actions |
 | `clicker/menu.py` | The settings menu: screens, drawn as an mpv overlay |
 | `clicker/mpv.py` | Starts mpv and talks to it over its JSON IPC socket |
 | `clicker/static.py` | Makes the static-and-"tsschk!" clip with ffmpeg |
+| `clicker/testpattern.py` | Makes the colour-bars-and-tone clip with ffmpeg |
 | `clicker/remote.py` | Reads IR button codes from the GPIO receiver |
 | `clicker/tv.py` | Asks the TV whether it's on, over HDMI-CEC |
 | `clicker/learn.py` | Prints remote button codes, for the config |
@@ -618,6 +676,22 @@ are skipped if mpv isn't installed. They pass on macOS and on the Pi.
   instead.
 - **Static isn't watching.** The player tracks which playlist entry is
   really playing, so the static never counts as watching a channel.
+- **Live channels** load the stream with no start time, so mpv joins near
+  the live edge. An `end-file` from the stream (other than one we caused by
+  switching away) counts as a drop and is retried.
+
+### Standby
+
+- **The test pattern** is a 2 s clip of SMPTE colour bars and a 1 kHz tone,
+  made with ffmpeg at startup. It loops (`loop-file=inf`) and skips volume
+  levelling (`af=`), so the tone stays at its own -30 LUFS.
+- **Nothing to play** (no files, every file failing, a stream that won't
+  open) puts the player in standby: the pattern, "Please stand by", and a
+  fresh look at the channel every 30 s (sooner for a dropped stream).
+- **Missing folders.** Each scan records, in `known-channels.json`, the
+  channels every channels folder has. A folder that can't be read, or has no
+  channel folders in it, gets its remembered channels back as placeholders
+  with no files, so they stay on Up/Down and go to standby.
 
 ### Following the TV and the remote
 
@@ -645,7 +719,8 @@ are skipped if mpv isn't installed. They pass on macOS and on the Pi.
    Done, and in use.
 3. **Remote access**, so the box can be looked after without a visit:
    Tailscale + SSH, and Syncthing or rsync for content.
-4. ~~**News channel.**~~ Done: see [The news channel](#the-news-channel).
+4. ~~**News channel.**~~ Done: see [The news channel](#the-news-channel), and
+   [Live channels](#live-channels) for a broadcaster's live stream.
    Over-the-air (an antenna and an HDHomeRun tuner) would be an alternative
    where reception is good.
 5. **Content prep (idea).** An offline ffmpeg script that makes prepared
